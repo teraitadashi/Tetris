@@ -1,0 +1,30 @@
+name: asc-setup
+
+# App Store Connect API でバンドルIDを確認・作成する。
+# apply は既定で false（確認のみ）。作成するときだけ true にする。
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "true のときだけバンドルIDを作成する"
+        required: false
+        default: "false"
+        type: choice
+        options: ["false", "true"]
+
+jobs:
+  bundle-id:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      APPLY: ${{ inputs.apply }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check or create bundle ID
+        run: node scripts/asc-bundle-id.mjs

@@ -1,0 +1,10 @@
+{
+  "appId": "jp.teraitadashi.blockkuzushimini",
+  "appName": "ブロック崩しミニ",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "limitsNavigationsToAppBoundDomains": true
+  }
+}

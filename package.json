@@ -1,0 +1,16 @@
+{
+  "name": "block-kuzushi-mini",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ブロック崩しミニ（iOS版 Capacitor ラッパー）",
+  "scripts": {
+    "prepare-web": "mkdir -p www && cp index.html www/index.html"
+  },
+  "dependencies": {
+    "@capacitor/core": "8.6.2",
+    "@capacitor/ios": "8.6.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.2"
+  }
+}

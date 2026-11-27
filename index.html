@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<!-- スマホのスクロールやダブルタップ拡大を完全に無効化 -->
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>ブロック崩しミニ</title>
+<link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+<style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    body { margin: 0; padding: 0; width: 100vw; height: 100dvh; background-color: #1a1a1a; display: flex; justify-content: center; align-items: center; overflow: hidden; touch-action: none; font-family: Arial, sans-serif; }
+    #scale-wrapper { position: relative; transform-origin: center center; }
+
+    /* 筐体デザイン */
+    #console { 
+        width: 340px; height: 630px; 
+        background: radial-gradient(circle at 30% 20%, rgba(60, 180, 255, 0.95), rgba(20, 100, 220, 0.95)); 
+        border: 2px solid rgba(255,255,255,0.2);
+        border-radius: 20px; 
+        box-shadow: inset -5px -5px 15px rgba(0,0,0,0.4), inset 5px 5px 15px rgba(255,255,255,0.6), 0px 15px 30px rgba(0,0,0,0.8); 
+        position: relative; 
+    }
+    
+    /* 四隅のビス(ネジ) */
+    .screw { position: absolute; width: 10px; height: 10px; background: #bbb; border-radius: 50%; box-shadow: inset 1px 1px 2px #fff, inset -1px -1px 3px #333, 1px 1px 3px rgba(0,0,0,0.5); }
+    
+    .keychain { position: absolute; top: -35px; right: 25px; width: 50px; height: 70px; border: 6px solid #e0e0e0; border-radius: 25px 25px 10px 10px; box-shadow: 2px 2px 6px rgba(0,0,0,0.5), inset 1px 1px 3px #fff; z-index: -1; }
+
+    /* 液晶画面周り（黒枠を右に拡大） */
+    .screen-bezel { position: absolute; top: 25px; left: 20px; width: 300px; height: 450px; background: #111; border-radius: 8px; box-shadow: inset 0 0 15px #000, 0 1px 3px rgba(255,255,255,0.4); }
+    .screen { position: absolute; top: 15px; left: 15px; width: 220px; height: 420px; background-color: #c2d0c2; border-radius: 4px; box-shadow: inset 3px 3px 10px rgba(0,0,0,0.6); overflow: hidden; }
+    canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+
+    /* 黒枠内のロゴ */
+    .logo-text { position: absolute; right: 15px; top: 50%; transform: translateY(-50%) rotate(180deg); color: #d0d0d0; font-family: 'Arial Black', sans-serif; font-size: 24px; writing-mode: vertical-rl; letter-spacing: 2px; }
+    .logo-sub { color: #ffffff; font-size: 14px; display: inline-block; margin-top: 4px; font-family: Arial, sans-serif;}
+
+    /* コントロール周り */
+    .label { position: absolute; color: #fff; font-size: 9px; font-weight: bold; transform: translate(-50%, -50%); pointer-events: none; text-shadow: 1px 1px 2px rgba(0,0,0,0.7); white-space: nowrap; }
+    .hitbox { position: absolute; transform: translate(-50%, -50%); display: flex; justify-content: center; align-items: center; border-radius: 50%; cursor: pointer; z-index: 10; }
+    .btn-visual { background-color: #f5f5f5; border-radius: 50%; box-shadow: 2px 2px 5px rgba(0,0,0,0.6), inset -2px -2px 5px rgba(0,0,0,0.1), inset 2px 2px 4px #fff; pointer-events: none; transition: transform 0.05s; }
+    .hitbox:active .btn-visual, .hitbox.pressed .btn-visual { transform: scale(0.85); box-shadow: 0px 1px 2px rgba(0,0,0,0.5), inset -1px -1px 2px rgba(0,0,0,0.2); }
+
+    /* ボタンサイズ */
+    .hitbox.normal { width: 45px; height: 45px; } .hitbox.normal .btn-visual { width: 18px; height: 18px; }
+    .hitbox.small { width: 35px; height: 35px; } .hitbox.small .btn-visual { width: 12px; height: 12px; }
+    .hitbox.big { width: 70px; height: 70px; } .hitbox.big .btn-visual { width: 36px; height: 36px; }
+
+    /* 各ボタンの配置 (左右ボタンと回転ボタンの高さを揃える) */
+    #btn-left  { left: 45px; top: 525px; } .lbl-left  { left: 45px; top: 495px; }
+    #btn-right { left: 105px; top: 525px; } .lbl-right { left: 105px; top: 495px; }
+    #btn-down  { left: 75px; top: 565px; } .lbl-down  { left: 75px; top: 590px; font-size: 14px;}
+    
+    /* アクション(回転)ボタンを左右ボタンと同じ高さに */
+    #btn-action { left: 280px; top: 525px; } 
+    .lbl-start { left: 280px; top: 485px; font-size: 12px; }
+    .lbl-rotate { left: 280px; top: 565px; font-size: 11px; }
+
+    /* その他システムボタンの配置微調整 */
+    #btn-pause { left: 175px; top: 515px; } .lbl-pause { left: 175px; top: 495px; font-size: 8px;}
+    #btn-sound { left: 215px; top: 535px; } .lbl-sound { left: 215px; top: 515px; font-size: 8px;}
+    
+    #btn-mode  { left: 45px; top: 605px; } .lbl-mode  { left: 45px; top: 585px; font-size: 8px;}
+    #btn-reset { left: 125px; top: 605px; } .lbl-reset { left: 125px; top: 585px; font-size: 8px;}
+
+</style>
+</head>
+<body>
+
+<div id="scale-wrapper">
+    <div id="console">
+        <div class="keychain"></div>
+        <div class="screw" style="top: 10px; left: 10px;"></div>
+        <div class="screw" style="top: 10px; right: 10px;"></div>
+        <div class="screw" style="bottom: 10px; left: 10px;"></div>
+        <div class="screw" style="bottom: 10px; right: 10px;"></div>
+
+        <!-- 液晶とロゴを包含する黒枠 -->
+        <div class="screen-bezel">
+            <div class="screen">
+                <canvas id="gameCanvas" width="220" height="420"></canvas>
+            </div>
+            <!-- 黒枠内のロゴ -->
+            <div class="logo-text">BLOCK<span class="logo-sub">mini</span></div>
+        </div>
+
+        <div class="label lbl-left">LEFT</div><div class="label lbl-right">RIGHT</div><div class="label lbl-down">▼</div>
+        <div class="label lbl-mode">MODE</div><div class="label lbl-reset">RESET</div>
+        <div class="label lbl-pause">ON/PAUSE</div><div class="label lbl-sound">SOUND</div>
+        <div class="label lbl-start">START</div><div class="label lbl-rotate">ROTATE</div>
+
+        <div class="hitbox normal" id="btn-left"><div class="btn-visual"></div></div>
+        <div class="hitbox normal" id="btn-right"><div class="btn-visual"></div></div>
+        <div class="hitbox normal" id="btn-down"><div class="btn-visual"></div></div>
+        
+        <div class="hitbox small" id="btn-mode"><div class="btn-visual"></div></div>
+        <div class="hitbox small" id="btn-reset"><div class="btn-visual"></div></div>
+        <div class="hitbox small" id="btn-pause"><div class="btn-visual"></div></div>
+        <div class="hitbox small" id="btn-sound"><div class="btn-visual"></div></div>
+        
+        <!-- 配置を上げたアクションボタン -->
+        <div class="hitbox big" id="btn-action"><div class="btn-visual"></div></div>
+    </div>
+</div>
+
+<!-- 広告オーバーレイ（本番はAdMobのインタースティシャルに置き換える） -->
+<div id="ad-overlay" style="display:none;position:fixed;inset:0;z-index:100;background:#000;color:#fff;flex-direction:column;align-items:center;justify-content:center;font-family:Arial,sans-serif;">
+    <div style="position:absolute;top:12px;left:12px;font-size:12px;color:#aaa;">広告</div>
+    <div id="ad-body" style="font-size:16px;">広告を読み込み中…</div>
+    <button id="ad-close" disabled style="position:absolute;top:10px;right:10px;padding:8px 12px;font-size:14px;border-radius:6px;border:1px solid #888;background:#222;color:#fff;">閉じる</button>
+</div>
+
+<script>
+// --- スマホ画面フィット ---
+function adjustScale() {
+    const wrapper = document.getElementById('scale-wrapper');
+    const scale = Math.min((window.innerWidth * 0.95) / 340, (window.innerHeight * 0.95) / 630);
+    wrapper.style.transform = `scale(${scale})`;
+}
+window.addEventListener('resize', adjustScale);
+adjustScale();
+
+// ==========================================
+// 音声エンジン
+// ==========================================
+let audioCtx = null;
+let soundEnabled = true;
+
+const BGM_NOTES = [
+    [659, 1], [494, 0.5], [523, 0.5], [587, 1], [523, 0.5], [494, 0.5],
+    [440, 1], [440, 0.5], [523, 0.5], [659, 1], [587, 0.5], [523, 0.5],
+    [494, 1.5], [523, 0.5], [587, 1], [659, 1],
+    [523, 1], [440, 1], [440, 2]
+];
+let bgmIndex = 0;
+let bgmTimer = null;
+let isPlayingBGM = false;
+const BPM = 140;
+const BEAT_TIME = 60000 / BPM;
+
+function initAudio() {
+    if (audioCtx) return;
+    try {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContext();
+        const src = audioCtx.createBufferSource();
+        src.buffer = audioCtx.createBuffer(1, 1, 22050);
+        src.connect(audioCtx.destination);
+        src.start(0);
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+    } catch(e) {}
+}
+document.addEventListener('pointerdown', initAudio, { once: true });
+
+function playBGM() {
+    if (!soundEnabled || !audioCtx || !isPlayingBGM) return;
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    
+    const note = BGM_NOTES[bgmIndex];
+    const duration = note[1] * BEAT_TIME;
+
+    if (note[0] > 0) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'square';
+        osc.frequency.value = note[0];
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        
+        const t = audioCtx.currentTime;
+        gain.gain.setValueAtTime(0.02, t);
+        gain.gain.linearRampToValueAtTime(0, t + (duration / 1000) - 0.05);
+        
+        osc.start(t);
+        osc.stop(t + (duration / 1000));
+    }
+
+    bgmIndex = (bgmIndex + 1) % BGM_NOTES.length;
+    bgmTimer = setTimeout(playBGM, duration);
+}
+
+function startBGM() {
+    if (isPlayingBGM) return;
+    isPlayingBGM = true; bgmIndex = 0; playBGM();
+}
+
+function stopBGM() {
+    isPlayingBGM = false; clearTimeout(bgmTimer);
+}
+
+function playSound(type) {
+    if (!soundEnabled || !audioCtx) return;
+    try {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const t = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(audioCtx.destination);
+
+        switch(type) {
+            case 'move':
+                osc.type = 'square'; osc.frequency.setValueAtTime(400, t);
+                gain.gain.setValueAtTime(0.08, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.05);
+                osc.start(t); osc.stop(t + 0.05); break;
+            case 'rotate':
+                osc.type = 'square'; osc.frequency.setValueAtTime(600, t);
+                gain.gain.setValueAtTime(0.08, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.08);
+                osc.start(t); osc.stop(t + 0.08); break;
+            case 'drop':
+                osc.type = 'sawtooth'; osc.frequency.setValueAtTime(150, t); osc.frequency.exponentialRampToValueAtTime(50, t + 0.1);
+                gain.gain.setValueAtTime(0.15, t); gain.gain.exponentialRampToValueAtTime(0.01, t + 0.1);
+                osc.start(t); osc.stop(t + 0.1); break;
+            case 'clear':
+                osc.type = 'square'; osc.frequency.setValueAtTime(800, t); osc.frequency.setValueAtTime(1200, t + 0.1);
+                gain.gain.setValueAtTime(0.1, t); gain.gain.linearRampToValueAtTime(0, t + 0.2);
+                osc.start(t); osc.stop(t + 0.2); break;
+            case 'gameover':
+                osc.type = 'sawtooth'; osc.frequency.setValueAtTime(200, t); osc.frequency.linearRampToValueAtTime(50, t + 1);
+                gain.gain.setValueAtTime(0.2, t); gain.gain.linearRampToValueAtTime(0, t + 1);
+                osc.start(t); osc.stop(t + 1); break;
+        }
+    } catch(e) {}
+}
+
+
+// ==========================================
+// ゲームロジック
+// ==========================================
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const COLS = 10, ROWS = 20;
+
+// ブロックの縦横比を正方形に近づける (22x18)
+const BLOCK_W = 22; 
+const BLOCK_H = 18; 
+const OFFSET_X = 0; 
+const OFFSET_Y = 60; // 上部UIスペース
+
+const SHAPES = [
+    [],
+    [[0,0,0,0], [1,1,1,1], [0,0,0,0], [0,0,0,0]], // I
+    [[1,0,0], [1,1,1], [0,0,0]], // J
+    [[0,0,1], [1,1,1], [0,0,0]], // L
+    [[1,1], [1,1]], // O
+    [[0,1,1], [1,1,0], [0,0,0]], // S
+    [[0,1,0], [1,1,1], [0,0,0]], // T
+    [[1,1,0], [0,1,1], [0,0,0]]  // Z
+];
+
+let board = Array.from({length: ROWS}, () => Array(COLS).fill(0));
+let piece = null;
+let nextPiece = null;
+let score = 0, lines = 0, level = 1;
+let gameState = 'BOOT';
+
+let dropCounter = 0;
+let dropInterval = 800;
+let lastTime = performance.now();
+let lockCounter = 0;
+const LOCK_DELAY = 500;
+
+function createPiece() {
+    const shape = SHAPES[Math.floor(Math.random() * 7) + 1];
+    return { matrix: shape, x: Math.floor(COLS/2) - Math.floor(shape[0].length/2), y: 0 };
+}
+
+function resetGame() {
+    board = Array.from({length: ROWS}, () => Array(COLS).fill(0));
+    score = 0; lines = 0; level = 1; dropInterval = 800;
+    nextPiece = createPiece(); piece = createPiece();
+    gameState = 'PLAYING';
+    lockCounter = 0;
+    startBGM(); 
+}
+
+function collide(b, p) {
+    for (let y = 0; y < p.matrix.length; ++y) {
+        for (let x = 0; x < p.matrix[y].length; ++x) {
+            if (p.matrix[y][x] !== 0 && (b[y + p.y] && b[y + p.y][x + p.x]) !== 0) return true;
+        }
+    }
+    return false;
+}
+
+function merge(b, p) {
+    p.matrix.forEach((row, y) => row.forEach((v, x) => { if(v) b[y+p.y][x+p.x] = v; }));
+}
+
+function clearLines() {
+    let cleared = 0;
+    outer: for (let y = ROWS - 1; y >= 0; --y) {
+        for (let x = 0; x < COLS; ++x) if (board[y][x] === 0) continue outer;
+        const row = board.splice(y, 1)[0].fill(0);
+        board.unshift(row);
+        ++y; cleared++;
+    }
+    if (cleared > 0) {
+        lines += cleared; score += cleared * 100 * level;
+        level = Math.floor(lines / 10) + 1;
+        dropInterval = Math.max(100, 800 - (level - 1) * 50);
+        playSound('clear');
+    } else playSound('drop');
+}
+
+function lockPiece() {
+    merge(board, piece);
+    clearLines();
+    piece = nextPiece;
+    nextPiece = createPiece();
+    lockCounter = 0; dropCounter = 0;
+    if (collide(board, piece)) {
+        // ゲームオーバー → 広告 → 点数表示の順
+        gameState = 'AD'; stopBGM(); playSound('gameover');
+        Ads.showInterstitial(() => { if (gameState === 'AD') gameState = 'GAMEOVER'; });
+    }
+}
+
+// ==========================================
+// 広告（インタースティシャル）
+// 本番: Capacitor用AdMobプラグインのインタースティシャルに差し替える
+// 広告ユニットIDは Platform 側で管理し、ここでは表示と完了の通知だけを行う
+// ==========================================
+const Ads = {
+    showInterstitial(onClosed) {
+        const overlay = document.getElementById('ad-overlay');
+        const body = document.getElementById('ad-body');
+        const closeBtn = document.getElementById('ad-close');
+        let done = false;
+        const finish = () => {
+            if (done) return; done = true;
+            overlay.style.display = 'none';
+            closeBtn.onclick = null;
+            onClosed();
+        };
+        try {
+            overlay.style.display = 'flex';
+            body.textContent = '（テスト広告）';
+            closeBtn.disabled = true;
+            // 読み込み・表示時間の後に閉じられるようにする（本番のAdMobでは実際の広告に置き換え）
+            setTimeout(() => { closeBtn.disabled = false; }, 3000);
+            closeBtn.onclick = finish;
+            // 安全策：一定時間たっても閉じられなければ自動で閉じる
+            setTimeout(finish, 15000);
+        } catch (e) {
+            finish();
+        }
+    }
+};
+
+function move(dir) {
+    if(gameState !== 'PLAYING') return;
+    piece.x += dir;
+    if (collide(board, piece)) { piece.x -= dir; } 
+    else { playSound('move'); lockCounter = 0; }
+}
+
+function drop() {
+    if(gameState !== 'PLAYING') return;
+    piece.y++;
+    if (collide(board, piece)) { piece.y--; lockPiece(); } 
+    else { lockCounter = 0; playSound('move'); }
+    dropCounter = 0;
+}
+
+function rotate() {
+    if(gameState !== 'PLAYING') return;
+    const origin = piece.matrix;
+    piece.matrix = piece.matrix[0].map((_, i) => piece.matrix.map(r => r[i]).reverse());
+    let offset = 1; const pos = piece.x;
+    while (collide(board, piece)) {
+        piece.x += offset; offset = -(offset + (offset > 0 ? 1 : -1));
+        if (offset > piece.matrix[0].length) { piece.matrix = origin; piece.x = pos; return; }
+    }
+    playSound('rotate'); lockCounter = 0;
+}
+
+function updateGravity(deltaTime) {
+    dropCounter += deltaTime;
+    piece.y++;
+    const isGrounded = collide(board, piece);
+    piece.y--;
+
+    if (isGrounded) {
+        lockCounter += deltaTime;
+        if (lockCounter >= LOCK_DELAY) lockPiece();
+    } else {
+        lockCounter = 0;
+        if (dropCounter > dropInterval) { piece.y++; dropCounter = 0; }
+    }
+}
+
+// ==========================================
+// 描画処理
+// ==========================================
+function drawBlock(x, y, isFilled, offsetX, offsetY, bw, bh) {
+    const px = offsetX + x * bw;
+    const py = offsetY + y * bh;
+    if (isFilled) {
+        ctx.fillStyle = '#1a1a1a'; ctx.fillRect(px, py, bw, bh); 
+        ctx.fillStyle = '#c2d0c2'; ctx.fillRect(px+1, py+1, bw-2, bh-2); 
+        ctx.fillStyle = '#1a1a1a'; ctx.fillRect(px+3, py+3, bw-6, bh-6); 
+    } else {
+        ctx.fillStyle = 'rgba(0,0,0,0.04)'; ctx.fillRect(px, py, bw-1, bh-1);
+    }
+}
+
+function draw() {
+    ctx.fillStyle = '#c2d0c2'; ctx.fillRect(0, 0, canvas.width, canvas.height); 
+    ctx.fillStyle = '#1a1a1a';
+
+    // UIテキスト
+    ctx.font = '14px "VT323", monospace'; ctx.textAlign = 'left';
+    ctx.fillText('LINES SCORE', 15, 20);
+    if (soundEnabled) ctx.fillText('♪', 2, 20);
+
+    ctx.font = '28px "VT323", monospace';
+    ctx.fillText(score.toString().padStart(6, '0'), 15, 45);
+
+    // バッテリーアイコン装飾
+    ctx.lineWidth = 1;
+    ctx.strokeRect(175, 12, 24, 12);
+    ctx.fillRect(200, 15, 3, 6);
+    ctx.fillRect(177, 14, 6, 8);
+    ctx.fillRect(185, 14, 6, 8);
+
+    // NEXTエリア
+    if (nextPiece && (gameState === 'PLAYING' || gameState === 'PAUSED')) {
+        nextPiece.matrix.forEach((row, y) => row.forEach((v, x) => { 
+            if(v) drawBlock(x, y, true, 110, 20, 10, 10); 
+        }));
+    }
+
+    // ゲーム盤面
+    for(let r=0; r<ROWS; r++) for(let c=0; c<COLS; c++) drawBlock(c, r, false, OFFSET_X, OFFSET_Y, BLOCK_W, BLOCK_H);
+
+    if (gameState === 'BOOT') {
+        ctx.font = '24px "VT323", monospace'; ctx.textAlign = 'center';
+        ctx.fillText('PRESS START', canvas.width/2, 220);
+    } else if (gameState === 'AD') {
+        // 広告表示中は盤面を止めて表示（広告はHTMLオーバーレイで出る）
+        board.forEach((r, y) => r.forEach((v, x) => { if(v) drawBlock(x, y, true, OFFSET_X, OFFSET_Y, BLOCK_W, BLOCK_H); }));
+    } else if (gameState === 'GAMEOVER') {
+        board.forEach((r, y) => r.forEach((v, x) => { if(v) drawBlock(x, y, true, OFFSET_X, OFFSET_Y, BLOCK_W, BLOCK_H); }));
+        ctx.fillStyle = 'rgba(194, 208, 194, 0.9)'; ctx.fillRect(0, 180, canvas.width, 90);
+        ctx.fillStyle = '#1a1a1a'; ctx.font = '26px "VT323", monospace'; ctx.textAlign = 'center';
+        ctx.fillText('GAME OVER', canvas.width/2, 208);
+        ctx.font = '22px "VT323", monospace';
+        ctx.fillText('SCORE ' + score.toString().padStart(6, '0'), canvas.width/2, 240);
+    } else if (gameState === 'PLAYING' || gameState === 'PAUSED') {
+        board.forEach((r, y) => r.forEach((v, x) => { if(v) drawBlock(x, y, true, OFFSET_X, OFFSET_Y, BLOCK_W, BLOCK_H); }));
+        if (piece && gameState === 'PLAYING') piece.matrix.forEach((r, y) => r.forEach((v, x) => { if(v) drawBlock(x + piece.x, y + piece.y, true, OFFSET_X, OFFSET_Y, BLOCK_W, BLOCK_H); }));
+        if (gameState === 'PAUSED') {
+            ctx.fillStyle = 'rgba(194, 208, 194, 0.9)'; ctx.fillRect(0, 200, canvas.width, 40);
+            ctx.fillStyle = '#1a1a1a'; ctx.font = '26px "VT323", monospace'; ctx.textAlign = 'center'; 
+            ctx.fillText('PAUSE', canvas.width/2, 228);
+        }
+    }
+}
+
+function gameLoop(timestamp) {
+    const deltaTime = timestamp - lastTime;
+    lastTime = timestamp;
+    if (gameState === 'PLAYING') updateGravity(deltaTime);
+    draw();
+    requestAnimationFrame(gameLoop);
+}
+
+// ==========================================
+// タッチイベント
+// ==========================================
+let touchTimers = {};
+function bindButton(id, action, isRepeatable = false) {
+    const el = document.getElementById(id);
+    if (!el) return;
+
+    const handleStart = (e) => {
+        if (e.cancelable) e.preventDefault(); 
+        initAudio(); el.classList.add('pressed'); action();
+        if (isRepeatable && gameState === 'PLAYING') {
+            clearTimeout(touchTimers[id+'_to']); clearInterval(touchTimers[id+'_iv']);
+            touchTimers[id+'_to'] = setTimeout(() => { touchTimers[id+'_iv'] = setInterval(action, 80); }, 200);
+        }
+    };
+    const handleEnd = (e) => {
+        if (e && e.cancelable) e.preventDefault();
+        el.classList.remove('pressed');
+        clearTimeout(touchTimers[id+'_to']); clearInterval(touchTimers[id+'_iv']);
+    };
+    el.addEventListener('pointerdown', handleStart, { passive: false });
+    el.addEventListener('pointerup', handleEnd, { passive: false });
+    el.addEventListener('pointercancel', handleEnd, { passive: false });
+    el.addEventListener('pointerout', handleEnd, { passive: false });
+}
+
+bindButton('btn-left', () => move(-1), true);
+bindButton('btn-right', () => move(1), true);
+bindButton('btn-down', () => drop(), true);
+
+bindButton('btn-action', () => { 
+    if (gameState === 'BOOT' || gameState === 'GAMEOVER') resetGame(); 
+    else if (gameState === 'PLAYING') rotate();
+}, false);
+
+bindButton('btn-pause', () => { 
+    if (gameState === 'PLAYING') { gameState = 'PAUSED'; stopBGM(); } 
+    else if (gameState === 'PAUSED') { gameState = 'PLAYING'; startBGM(); } 
+});
+bindButton('btn-sound', () => { 
+    soundEnabled = !soundEnabled; 
+    if(soundEnabled && gameState === 'PLAYING') startBGM(); else stopBGM();
+});
+bindButton('btn-reset', () => { 
+    gameState = 'BOOT'; stopBGM(); board = Array.from({length: ROWS}, () => Array(COLS).fill(0)); 
+});
+
+draw();
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
+
+

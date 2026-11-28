@@ -61,7 +61,18 @@ if (!tester && apply) {
   });
   tester = created.json?.data;
 } else if (tester && apply) {
-  await api('POST', `/v1/betaGroups/${group.id}/relationships/betaTesters`, { data: [{ type: 'betaTesters', id: tester.id }] });
+  // 既存のテスター記録（外部として作られた可能性）を一度削除し、内部グループ向けに作り直す
+  const del = await api('DELETE', `/v1/betaTesters/${tester.id}`);
+  if (del.status === 204) {
+    const created = await api('POST', '/v1/betaTesters', {
+      data: {
+        type: 'betaTesters',
+        attributes: { email },
+        relationships: { betaGroups: { data: [{ type: 'betaGroups', id: group.id }] } },
+      },
+    });
+    tester = created.json?.data ?? null;
+  }
 }
 console.log('TESTER', tester ? tester.id : 'NOT_ADDED');
 

@@ -1,0 +1,27 @@
+name: asc-submit
+
+# 1.0 を審査に提出する。confirm に「提出する」と入力したときだけ動く。
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "提出する場合は「提出する」と入力"
+        required: true
+        type: string
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      CONFIRM: ${{ inputs.confirm }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Submit 1.0 for review
+        run: node scripts/asc-submit.mjs

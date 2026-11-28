@@ -1,0 +1,31 @@
+name: asc-metadata
+
+# App Store Connect の 1.0 掲載情報を登録する（バージョン、ビルド、説明文、価格、配信地域、年齢制限、審査情報）。
+# apply=false のときは何も変更しない。
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "true のときだけ変更する"
+        required: false
+        default: "false"
+        type: choice
+        options: ["false", "true"]
+
+jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      REVIEW_PHONE: ${{ secrets.REVIEW_PHONE }}
+      APPLY: ${{ inputs.apply }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Register 1.0 metadata
+        run: node scripts/asc-metadata.mjs

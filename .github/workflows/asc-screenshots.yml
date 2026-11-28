@@ -1,0 +1,29 @@
+name: asc-screenshots
+
+# 日本語の 6.7 インチ iPhone 用スクリーンショットを登録する。apply=false のときは確認のみ。
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "true のときだけ登録する"
+        required: false
+        default: "false"
+        type: choice
+        options: ["false", "true"]
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      APPLY: ${{ inputs.apply }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Upload screenshots
+        run: node scripts/asc-screenshots.mjs

@@ -117,6 +117,7 @@ if (appInfo && apply) {
           gambling: false, lootBox: false, messagingAndChat: false, unrestrictedWebAccess: false,
           userGeneratedContent: false, advertising: true, healthOrWellnessTopics: false, parentalControls: false,
           ageAssurance: false,
+          socialMedia: false,
         },
       },
     }, 'age-patch');
@@ -145,21 +146,24 @@ if (apply) {
     }, 'price');
   } else console.log('FREE_PRICE_POINT_NOT_FOUND');
   }
+  // 全地域の一覧を取得し、日本のみ available=true にする
+  const territories = (await api('GET', '/v1/territories?limit=200', null, 'territories')).json?.data ?? [];
+  const tas = territories.map((t, i) => ({
+    type: 'territoryAvailabilities',
+    id: '${ta' + i + '}',
+    attributes: { available: t.id === 'JPN' },
+    relationships: { territory: { data: { type: 'territories', id: t.id } } },
+  }));
   await api('POST', '/v2/appAvailabilities', {
     data: {
       type: 'appAvailabilities',
       attributes: { availableInNewTerritories: false },
       relationships: {
         app: { data: { type: 'apps', id: appId } },
-        territoryAvailabilities: { data: [{ type: 'territoryAvailabilities', id: '${ta1}' }] },
+        territoryAvailabilities: { data: tas.map((t) => ({ type: 'territoryAvailabilities', id: t.id })) },
       },
     },
-    included: [{
-      type: 'territoryAvailabilities',
-      id: '${ta1}',
-      attributes: { available: true },
-      relationships: { territory: { data: { type: 'territories', id: 'JPN' } } },
-    }],
+    included: tas,
   }, 'availability');
 }
 console.log('DONE');

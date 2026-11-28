@@ -66,6 +66,11 @@ if (!version && apply) {
 console.log('VERSION', version?.id ?? 'NONE', version?.attributes?.appStoreState ?? '');
 
 if (version && apply) {
+  // 1.5 著作権表記（既存のバージョンにも設定する）
+  await api('PATCH', `/v1/appStoreVersions/${version.id}`, {
+    data: { type: 'appStoreVersions', id: version.id, attributes: { copyright: COPYRIGHT } },
+  }, 'version-copyright');
+
   // 2. ビルドの割り当て（最新の有効ビルド）
   const builds = (await api('GET', `/v1/builds?filter[app]=${appId}&sort=-uploadedDate&limit=5`, null, 'builds')).json?.data ?? [];
   const build = builds.find((b) => b.attributes.processingState === 'VALID' && !b.attributes.expired);
@@ -95,6 +100,16 @@ if (version && apply) {
 // 5. アプリ情報（名前・サブタイトル・プライバシーポリシーURL）
 const appInfo = (await api('GET', `/v1/apps/${appId}/appInfos`, null, 'appinfo')).json?.data?.[0];
 if (appInfo && apply) {
+  // 5.5 カテゴリ：ゲーム > パズル
+  await api('PATCH', `/v1/appInfos/${appInfo.id}`, {
+    data: {
+      type: 'appInfos', id: appInfo.id,
+      relationships: {
+        primaryCategory: { data: { type: 'appCategories', id: 'GAMES' } },
+        primarySubcategoryOne: { data: { type: 'appCategories', id: 'GAMES_PUZZLE' } },
+      },
+    },
+  }, 'category');
   const ilocs = (await api('GET', `/v1/appInfos/${appInfo.id}/appInfoLocalizations`, null, 'iloc-list')).json?.data ?? [];
   const iattrs = { name: NAME, subtitle: SUBTITLE, privacyPolicyUrl: PRIVACY_URL };
   const ija = ilocs.find((l) => l.attributes.locale === 'ja');

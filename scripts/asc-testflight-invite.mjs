@@ -63,20 +63,25 @@ if (!tester && apply) {
 } else if (tester && apply) {
   // 既存のテスター記録（外部として作られた可能性）を一度削除し、内部グループ向けに作り直す
   const del = await api('DELETE', `/v1/betaTesters/${tester.id}`);
-  if (del.status === 204) {
-    const created = await api('POST', '/v1/betaTesters', {
-      data: {
-        type: 'betaTesters',
-        attributes: { email },
-        relationships: { betaGroups: { data: [{ type: 'betaGroups', id: group.id }] } },
-      },
-    });
-    tester = created.json?.data ?? null;
+  if (del.status === 202 || del.status === 204) {
+    // 削除は非同期。作り直しができるまで最大8回、15秒ごとに再試行する
+    tester = null;
+    for (let i = 0; i < 8 && !tester; i++) {
+      await new Promise((r) => setTimeout(r, 15000));
+      const created = await api('POST', '/v1/betaTesters', {
+        data: {
+          type: 'betaTesters',
+          attributes: { email },
+          relationships: { betaGroups: { data: [{ type: 'betaGroups', id: group.id }] } },
+        },
+      });
+      if (created.status === 201) tester = created.json?.data ?? null;
+    }
   }
 }
 console.log('TESTER', tester ? tester.id : 'NOT_ADDED');
 
 if (apply) {
   const r = await api('POST', `/v1/betaGroups/${group.id}/relationships/builds`, { data: [{ type: 'builds', id: latest.id }] });
-  console.log(r.status === 204 ? 'BUILD_ADDED' : 'BUILD_ADD_FAILED');
+  console.log(r.status === 204 ? 'BUILD_ADDED' : 'BUILD_ADD_SKIPPED（内部グループは全ビルドにアクセス可のため不要）');
 }

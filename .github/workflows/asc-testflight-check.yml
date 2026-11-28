@@ -1,0 +1,29 @@
+name: asc-testflight-check
+
+# TestFlightのビルド状態とテスターを確認する。apply=true のときだけ、最新の有効ビルドを内部テストグループに追加する。
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "true のとき、最新の有効ビルドを内部テストグループに追加する"
+        required: false
+        default: "false"
+        type: choice
+        options: ["false", "true"]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      APPLY: ${{ inputs.apply }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check TestFlight state
+        run: node scripts/asc-testflight.mjs

@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 
 const BUNDLE_ID = 'jp.teraitadashi.blockkuzushimini';
-const GROUP_NAME = '開発者テスト';
+const GROUP_NAME = '社内テスト';
 const b64u = (s) => Buffer.from(s).toString('base64url');
 const now = Math.floor(Date.now() / 1000);
 const header = b64u(JSON.stringify({ alg: 'ES256', kid: process.env.ASC_KEY_ID, typ: 'JWT' }));
@@ -36,10 +36,11 @@ console.log('LATEST_BUILD', latest.id, 'version', latest.attributes.version);
 const groups = (await api('GET', `/v1/apps/${app.id}/betaGroups?limit=50`)).json?.data ?? [];
 let group = groups.find((g) => g.attributes.name === GROUP_NAME);
 if (!group && apply) {
+  console.log('CREATING_INTERNAL_GROUP', GROUP_NAME);
   const created = await api('POST', '/v1/betaGroups', {
     data: {
       type: 'betaGroups',
-      attributes: { name: GROUP_NAME, hasAccessToAllBuilds: false, publicLinkEnabled: false, feedbackEnabled: true },
+      attributes: { name: GROUP_NAME, isInternalGroup: true, hasAccessToAllBuilds: true },
       relationships: { app: { data: { type: 'apps', id: app.id } } },
     },
   });

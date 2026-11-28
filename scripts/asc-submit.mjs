@@ -16,7 +16,7 @@ async function api(method, p, body, label) {
   });
   const text = await res.text();
   console.log(`[${label}] ${method} ${p.split('?')[0]} -> ${res.status}`);
-  if (res.status >= 400) console.log(text.slice(0, 700));
+  if (res.status >= 400) console.log(text.slice(0, 4000));
   return { ok: res.status < 400, status: res.status, json: text ? JSON.parse(text) : null };
 }
 
@@ -31,6 +31,10 @@ console.log('VERSION_STATE', version.attributes.appStoreState);
 const sub = await api('POST', '/v1/reviewSubmissions', {
   data: { type: 'reviewSubmissions', attributes: { platform: 'IOS' }, relationships: { app: { data: { type: 'apps', id: app.id } } } },
 }, 'review-submission');
+// 広告識別子（IDFA）を使う：AdMob の広告を表示するため true
+await api('PATCH', `/v1/appStoreVersions/${version.id}`, {
+  data: { type: 'appStoreVersions', id: version.id, attributes: { usesIdfa: true } },
+}, 'version-idfa');
 if (!sub.ok) process.exit(1);
 const subId = sub.json.data.id;
 

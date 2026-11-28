@@ -296,9 +296,13 @@ function clearLines() {
         ++y; cleared++;
     }
     if (cleared > 0) {
-        lines += cleared; score += cleared * 100 * level;
-        level = Math.floor(lines / 10) + 1;
-        dropInterval = Math.max(100, 800 - (level - 1) * 50);
+        // 同時消し：1列100、2列300、3列500、4列（テトリス）800 × レベル
+        const LINE_SCORE = [0, 100, 300, 500, 800];
+        lines += cleared;
+        score += (LINE_SCORE[cleared] || 800) * level;
+        // 得点に応じてレベルが上がり、落下が速くなる（1000点ごとに上昇）
+        level = 1 + Math.floor(score / 1000);
+        dropInterval = Math.max(100, 800 - (level - 1) * 60);
         playSound('clear');
     } else playSound('drop');
 }

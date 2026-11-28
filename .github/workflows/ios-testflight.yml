@@ -57,10 +57,16 @@ jobs:
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY="-" \
-            CODE_SIGNING_ALLOWED=YES \
-            CODE_SIGNING_REQUIRED=YES
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
+
+      - name: Pre-sign embedded frameworks (ad-hoc) so export can re-sign them
+        run: |
+          APP=build/App.xcarchive/Products/Applications/App.app
+          find "$APP" -name "*.framework" -maxdepth 3 -print0 | while IFS= read -r -d '' fw; do
+            codesign --force --sign - --timestamp=none "$fw"
+          done
+          codesign --force --sign - --timestamp=none --preserve-metadata=entitlements "$APP" || true
 
       - name: Export IPA (sign for App Store here)
         run: |

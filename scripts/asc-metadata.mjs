@@ -116,6 +116,7 @@ if (appInfo && apply) {
           violenceCartoonOrFantasy: none, violenceRealistic: none, violenceRealisticProlongedGraphicOrSadistic: none,
           gambling: false, lootBox: false, messagingAndChat: false, unrestrictedWebAccess: false,
           userGeneratedContent: false, advertising: true, healthOrWellnessTopics: false, parentalControls: false,
+          ageAssurance: false,
         },
       },
     }, 'age-patch');
@@ -124,6 +125,9 @@ if (appInfo && apply) {
 
 // 7. 価格（無料）と配信地域（日本のみ）
 if (apply) {
+  const existingPrice = (await api('GET', `/v1/apps/${appId}/appPriceSchedule`, null, 'price-get')).status === 200;
+  if (existingPrice) console.log('PRICE_ALREADY_SET');
+  else {
   const points = (await api('GET', `/v1/apps/${appId}/appPricePoints?filter[territory]=JPN&limit=200`, null, 'price-points')).json?.data ?? [];
   const free = points.find((p) => p.attributes.customerPrice === '0' || p.attributes.customerPrice === '0.0');
   if (free) {
@@ -140,15 +144,22 @@ if (apply) {
       included: [{ type: 'appPrices', id: tmp, attributes: { startDate: null }, relationships: { appPricePoint: { data: { type: 'appPricePoints', id: free.id } } } }],
     }, 'price');
   } else console.log('FREE_PRICE_POINT_NOT_FOUND');
+  }
   await api('POST', '/v2/appAvailabilities', {
     data: {
       type: 'appAvailabilities',
       attributes: { availableInNewTerritories: false },
       relationships: {
         app: { data: { type: 'apps', id: appId } },
-        availableTerritories: { data: [{ type: 'territories', id: 'JPN' }] },
+        territoryAvailabilities: { data: [{ type: 'territoryAvailabilities', id: '${ta1}' }] },
       },
     },
+    included: [{
+      type: 'territoryAvailabilities',
+      id: '${ta1}',
+      attributes: { available: true },
+      relationships: { territory: { data: { type: 'territories', id: 'JPN' } } },
+    }],
   }, 'availability');
 }
 console.log('DONE');

@@ -36,6 +36,8 @@ jobs:
         run: |
           xcrun agvtool new-version -all "${{ github.run_number }}"
           /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" App/Info.plist || true
+          /usr/libexec/PlistBuddy -c "Add :GADApplicationIdentifier string ca-app-pub-5413494138817739~5045902873" App/Info.plist || true
+          /usr/libexec/PlistBuddy -c "Add :NSUserTrackingUsageDescription string 広告をより関連性の高いものにするために使用します。" App/Info.plist || true
 
       - name: Store App Store Connect API key
         run: |

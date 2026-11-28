@@ -151,6 +151,7 @@ function initAudio() {
     } catch(e) {}
 }
 document.addEventListener('pointerdown', initAudio, { once: true });
+window.addEventListener('load', () => { if (typeof Ads !== 'undefined') Ads.init(); });
 
 function playBGM() {
     if (!soundEnabled || !audioCtx || !isPlayingBGM) return;
@@ -320,8 +321,58 @@ function lockPiece() {
 // 本番: Capacitor用AdMobプラグインのインタースティシャルに差し替える
 // 広告ユニットIDは Platform 側で管理し、ここでは表示と完了の通知だけを行う
 // ==========================================
+// AdMob設定（iOS: ブロック崩しミニ）
+const AD_CONFIG = {
+    // 本番のインタースティシャル広告ユニットID
+    interstitialId: 'ca-app-pub-5413494138817739/5588828354',
+    // Googleの公式テスト用インタースティシャルID（iOS）
+    testInterstitialId: 'ca-app-pub-3940256099942544/4411468910',
+    // テスト中は true。App Store提出の前に false にする（自分で広告を押すと無効トラフィックになるため）
+    useTestAds: true
+};
+
 const Ads = {
+    pendingClose: null,
+    ready: false,
+    plugin() {
+        try { return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AdMob) || null; }
+        catch (e) { return null; }
+    },
+    adId() { return AD_CONFIG.useTestAds ? AD_CONFIG.testInterstitialId : AD_CONFIG.interstitialId; },
+    async init() {
+        const AdMob = this.plugin();
+        if (!AdMob || this.ready) return;
+        try {
+            await AdMob.initialize({ initializeForTesting: AD_CONFIG.useTestAds });
+            await AdMob.requestTrackingAuthorization();
+            // 閉じられたら、待っているゲームオーバー処理を進める
+            AdMob.addListener('interstitialAdDismissed', () => this.done());
+            this.ready = true;
+            this.prepare();
+        } catch (e) { this.ready = false; }
+    },
+    async prepare() {
+        const AdMob = this.plugin();
+        if (!AdMob || !this.ready) return;
+        try { await AdMob.prepareInterstitial({ adId: this.adId(), isTesting: AD_CONFIG.useTestAds }); }
+        catch (e) { /* 読み込み失敗時は次回のゲームオーバーで再試行 */ }
+    },
+    done() {
+        const cb = this.pendingClose;
+        this.pendingClose = null;
+        if (cb) cb();
+        this.prepare(); // 次の広告を先読み
+    },
     showInterstitial(onClosed) {
+        const AdMob = this.plugin();
+        if (AdMob && this.ready) {
+            this.pendingClose = onClosed;
+            AdMob.showInterstitial().catch(() => this.done()); // 表示できなければ広告なしで続行
+            return;
+        }
+        this.showWebStub(onClosed);
+    },
+    showWebStub(onClosed) {
         const overlay = document.getElementById('ad-overlay');
         const body = document.getElementById('ad-body');
         const closeBtn = document.getElementById('ad-close');

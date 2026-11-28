@@ -1,0 +1,35 @@
+name: asc-testflight-invite
+
+# 外部テストグループを用意し、テスターを招待し、最新の有効ビルドを追加する。
+# apply=false のときは確認のみ。
+on:
+  workflow_dispatch:
+    inputs:
+      tester_email:
+        description: "招待するテスターのメールアドレス"
+        required: true
+        type: string
+      apply:
+        description: "true のときだけ変更する"
+        required: false
+        default: "false"
+        type: choice
+        options: ["false", "true"]
+
+jobs:
+  invite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      TESTER_EMAIL: ${{ inputs.tester_email }}
+      APPLY: ${{ inputs.apply }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Invite tester and add latest build
+        run: node scripts/asc-testflight-invite.mjs

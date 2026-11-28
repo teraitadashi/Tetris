@@ -35,7 +35,7 @@ async function api(method, path, body, label) {
   });
   const text = await res.text();
   console.log(`[${label}] ${method} ${path.split('?')[0]} -> ${res.status}`);
-  if (res.status >= 400) console.log(text.slice(0, 600));
+  if (res.status >= 400) console.log(text.slice(0, 4000));
   return { ok: res.status < 400, status: res.status, json: text ? JSON.parse(text) : null };
 }
 async function step(label, fn) {

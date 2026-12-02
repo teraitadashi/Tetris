@@ -39,9 +39,16 @@ for (const r of subs.json?.data ?? []) console.log('SUBMISSION', r.id, r.attribu
 // リジェクトの理由（解決センターのメッセージ。読み取りのみ）
 for (const r of subs.json?.data ?? []) {
   if (r.attributes.state !== 'UNRESOLVED_ISSUES') continue;
-  const threads = await api('GET', `/v1/resolutionCenterThreads?filter[reviewSubmission]=${r.id}&limit=5`);
+  const verId = vers.json?.data?.find((v) => v.attributes.appStoreState === 'REJECTED')?.id;
+  const attempts = [
+    `/v1/resolutionCenterThreads?filter[appStoreVersion]=${verId}&limit=5`,
+    `/v1/resolutionCenterThreads?limit=10`,
+  ];
+  let threads = { json: { data: [] } };
+  for (const a of attempts) { threads = await api('GET', a); if ((threads.json?.data ?? []).length) break; }
   for (const t of threads.json?.data ?? []) {
-    const msgs = await api('GET', `/v1/resolutionCenterThreads/${t.id}/resolutionCenterMessages?limit=10`);
+    console.log('THREAD', t.id, t.attributes?.state ?? '', t.attributes?.createdDate ?? '');
+    const msgs = await api('GET', `/v1/resolutionCenterMessages?filter[resolutionCenterThread]=${t.id}&limit=10`);
     for (const m of msgs.json?.data ?? []) {
       const body = (m.attributes.messageBody || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 2500);
       console.log('REJECTION_MESSAGE', m.attributes.createdDate, body);

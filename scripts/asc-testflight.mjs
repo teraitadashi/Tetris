@@ -36,6 +36,19 @@ const vers = await api('GET', `/v1/apps/${app.id}/appStoreVersions?filter[platfo
 for (const v of vers.json?.data ?? []) console.log('VERSION', v.attributes.versionString, v.attributes.appStoreState);
 const subs = await api('GET', `/v1/reviewSubmissions?filter[app]=${app.id}&limit=10`);
 for (const r of subs.json?.data ?? []) console.log('SUBMISSION', r.id, r.attributes.state, r.attributes.submittedDate ?? '');
+// リジェクトの理由（解決センターのメッセージ。読み取りのみ）
+for (const r of subs.json?.data ?? []) {
+  if (r.attributes.state !== 'UNRESOLVED_ISSUES') continue;
+  const threads = await api('GET', `/v1/resolutionCenterThreads?filter[reviewSubmission]=${r.id}&limit=5`);
+  for (const t of threads.json?.data ?? []) {
+    const msgs = await api('GET', `/v1/resolutionCenterThreads/${t.id}/resolutionCenterMessages?limit=10`);
+    for (const m of msgs.json?.data ?? []) {
+      const body = (m.attributes.messageBody || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 2500);
+      console.log('REJECTION_MESSAGE', m.attributes.createdDate, body);
+    }
+  }
+}
+
 
 const groups = await api('GET', `/v1/apps/${app.id}/betaGroups?limit=50`);
 for (const g of groups.json?.data ?? []) {

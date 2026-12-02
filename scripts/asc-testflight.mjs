@@ -31,6 +31,12 @@ for (const b of builds.json?.data ?? []) {
   console.log('BUILD', b.id, 'version', b.attributes.version, 'processing', b.attributes.processingState, 'expired', b.attributes.expired, 'uploaded', b.attributes.uploadedDate);
 }
 
+// 審査の状態（読み取りのみ）
+const vers = await api('GET', `/v1/apps/${app.id}/appStoreVersions?filter[platform]=IOS&limit=10`);
+for (const v of vers.json?.data ?? []) console.log('VERSION', v.attributes.versionString, v.attributes.appStoreState);
+const subs = await api('GET', `/v1/reviewSubmissions?filter[app]=${app.id}&limit=10`);
+for (const r of subs.json?.data ?? []) console.log('SUBMISSION', r.id, r.attributes.state, r.attributes.submittedDate ?? '');
+
 const groups = await api('GET', `/v1/apps/${app.id}/betaGroups?limit=50`);
 for (const g of groups.json?.data ?? []) {
   console.log('GROUP', g.id, g.attributes.name, 'internal', g.attributes.isInternalGroup, 'hasAccessToAll', g.attributes.hasAccessToAllBuilds);

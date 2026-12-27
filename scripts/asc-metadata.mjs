@@ -1,11 +1,14 @@
 // App Store Connect: 1.0 の準備（バージョン、ビルド、日本語の掲載情報、価格、配信地域、年齢制限、審査情報）
 // 各ステップは失敗しても続行し、結果をログに出す。
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 
 const BUNDLE_ID = 'jp.teraitadashi.blockkuzushimini';
 const VERSION = '1.0';
 const SUPPORT_URL = 'https://teraitadashi.github.io/Tetris/support.html';
 const PRIVACY_URL = 'https://teraitadashi.github.io/Tetris/privacy.html';
+// app-ads.txt を置いたドメイン（AdMobの確認に必要）
+const MARKETING_URL = 'https://teraitadashi.github.io/';
 const COPYRIGHT = '2026 Tadashi Terai';
 const NAME = 'ブロック崩しミニ';
 const SUBTITLE = '懐かしいレトロ落ち物パズル';
@@ -81,7 +84,7 @@ if (version && apply) {
 
   // 3. 日本語の掲載情報（バージョン）
   const vlocs = (await api('GET', `/v1/appStoreVersions/${version.id}/appStoreVersionLocalizations`, null, 'vloc-list')).json?.data ?? [];
-  const vattrs = { description: DESCRIPTION, keywords: KEYWORDS, supportUrl: SUPPORT_URL };
+  const vattrs = { description: DESCRIPTION, keywords: KEYWORDS, supportUrl: SUPPORT_URL, marketingUrl: MARKETING_URL };
   const vja = vlocs.find((l) => l.attributes.locale === 'ja');
   if (vja) await api('PATCH', `/v1/appStoreVersionLocalizations/${vja.id}`, { data: { type: 'appStoreVersionLocalizations', id: vja.id, attributes: vattrs } }, 'vloc-patch');
   else await api('POST', '/v1/appStoreVersionLocalizations', { data: { type: 'appStoreVersionLocalizations', attributes: { locale: 'ja', ...vattrs }, relationships: { appStoreVersion: { data: { type: 'appStoreVersions', id: version.id } } } } }, 'vloc-create');
@@ -91,7 +94,7 @@ if (version && apply) {
   const rattrs = {
     contactFirstName: 'Tadashi', contactLastName: 'Terai', contactEmail: 'teraitadashi@gmail.com',
     contactPhone: process.env.REVIEW_PHONE || '', demoAccountRequired: false,
-    notes: '広告はゲームオーバー後に表示されます。ログインや購入は不要です。',
+    notes: fs.readFileSync(new URL('./review-notes.txt', import.meta.url), 'utf8'),
   };
   if (review) await api('PATCH', `/v1/appStoreReviewDetails/${review.id}`, { data: { type: 'appStoreReviewDetails', id: review.id, attributes: rattrs } }, 'review-patch');
   else await api('POST', '/v1/appStoreReviewDetails', { data: { type: 'appStoreReviewDetails', attributes: rattrs, relationships: { appStoreVersion: { data: { type: 'appStoreVersions', id: version.id } } } } }, 'review-create');
@@ -133,6 +136,8 @@ if (appInfo && apply) {
           userGeneratedContent: false, advertising: true, healthOrWellnessTopics: false, parentalControls: false,
           ageAssurance: false,
           socialMedia: false,
+          sharedLocation: false,
+          datingAndRelationships: false,
         },
       },
     }, 'age-patch');

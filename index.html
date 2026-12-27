@@ -60,7 +60,6 @@
     #btn-pause { left: 175px; top: 515px; } .lbl-pause { left: 175px; top: 495px; font-size: 8px;}
     #btn-sound { left: 215px; top: 535px; } .lbl-sound { left: 215px; top: 515px; font-size: 8px;}
     
-    #btn-mode  { left: 45px; top: 605px; } .lbl-mode  { left: 45px; top: 585px; font-size: 8px;}
     #btn-reset { left: 125px; top: 605px; } .lbl-reset { left: 125px; top: 585px; font-size: 8px;}
 
 </style>
@@ -85,7 +84,7 @@
         </div>
 
         <div class="label lbl-left">LEFT</div><div class="label lbl-right">RIGHT</div><div class="label lbl-down">▼</div>
-        <div class="label lbl-mode">MODE</div><div class="label lbl-reset">RESET</div>
+        <div class="label lbl-reset">RESET</div>
         <div class="label lbl-pause">ON/PAUSE</div><div class="label lbl-sound">SOUND</div>
         <div class="label lbl-start">START</div><div class="label lbl-rotate">ROTATE</div>
 
@@ -93,7 +92,6 @@
         <div class="hitbox normal" id="btn-right"><div class="btn-visual"></div></div>
         <div class="hitbox normal" id="btn-down"><div class="btn-visual"></div></div>
         
-        <div class="hitbox small" id="btn-mode"><div class="btn-visual"></div></div>
         <div class="hitbox small" id="btn-reset"><div class="btn-visual"></div></div>
         <div class="hitbox small" id="btn-pause"><div class="btn-visual"></div></div>
         <div class="hitbox small" id="btn-sound"><div class="btn-visual"></div></div>
@@ -103,12 +101,6 @@
     </div>
 </div>
 
-<!-- 広告オーバーレイ（本番はAdMobのインタースティシャルに置き換える） -->
-<div id="ad-overlay" style="display:none;position:fixed;inset:0;z-index:100;background:#000;color:#fff;flex-direction:column;align-items:center;justify-content:center;font-family:Arial,sans-serif;">
-    <div style="position:absolute;top:12px;left:12px;font-size:12px;color:#aaa;">広告</div>
-    <div id="ad-body" style="font-size:16px;">広告を読み込み中…</div>
-    <button id="ad-close" disabled style="position:absolute;top:10px;right:10px;padding:8px 12px;font-size:14px;border-radius:6px;border:1px solid #888;background:#222;color:#fff;">閉じる</button>
-</div>
 
 <script>
 // --- スマホ画面フィット ---
@@ -126,11 +118,12 @@ adjustScale();
 let audioCtx = null;
 let soundEnabled = true;
 
+// オリジナルの曲（C - Am - F - G）
 const BGM_NOTES = [
-    [659, 1], [494, 0.5], [523, 0.5], [587, 1], [523, 0.5], [494, 0.5],
-    [440, 1], [440, 0.5], [523, 0.5], [659, 1], [587, 0.5], [523, 0.5],
-    [494, 1.5], [523, 0.5], [587, 1], [659, 1],
-    [523, 1], [440, 1], [440, 2]
+    [523, 0.5], [392, 0.5], [330, 0.5], [392, 0.5], [523, 1], [587, 0.5], [523, 0.5],
+    [440, 0.5], [330, 0.5], [262, 0.5], [330, 0.5], [440, 1.5], [0, 0.5],
+    [349, 0.5], [440, 0.5], [523, 0.5], [440, 0.5], [698, 1], [659, 0.5], [523, 0.5],
+    [587, 0.5], [494, 0.5], [392, 0.5], [494, 0.5], [587, 1.5], [0, 0.5]
 ];
 let bgmIndex = 0;
 let bgmTimer = null;
@@ -181,7 +174,7 @@ function playBGM() {
 }
 
 function startBGM() {
-    if (isPlayingBGM) return;
+    if (isPlayingBGM || !soundEnabled) return;
     isPlayingBGM = true; bgmIndex = 0; playBGM();
 }
 
@@ -296,7 +289,7 @@ function clearLines() {
         ++y; cleared++;
     }
     if (cleared > 0) {
-        // 同時消し：1列100、2列300、3列500、4列（テトリス）800 × レベル
+        // 同時消し：1列100、2列300、3列500、4列800 × レベル
         const LINE_SCORE = [0, 100, 300, 500, 800];
         lines += cleared;
         score += (LINE_SCORE[cleared] || 800) * level;
@@ -322,8 +315,6 @@ function lockPiece() {
 
 // ==========================================
 // 広告（インタースティシャル）
-// 本番: Capacitor用AdMobプラグインのインタースティシャルに差し替える
-// 広告ユニットIDは Platform 側で管理し、ここでは表示と完了の通知だけを行う
 // ==========================================
 // AdMob設定（iOS: ブロック崩しミニ）
 const AD_CONFIG = {
@@ -345,15 +336,18 @@ const Ads = {
     adId() { return AD_CONFIG.useTestAds ? AD_CONFIG.testInterstitialId : AD_CONFIG.interstitialId; },
     async init() {
         const AdMob = this.plugin();
-        if (!AdMob || this.ready) return;
+        if (!AdMob || this.ready || this.initializing) return;
+        this.initializing = true;
         try {
             await AdMob.initialize({ initializeForTesting: AD_CONFIG.useTestAds });
             await AdMob.requestTrackingAuthorization();
             // 閉じられたら、待っているゲームオーバー処理を進める
             AdMob.addListener('interstitialAdDismissed', () => this.done());
+            AdMob.addListener('interstitialAdFailedToShow', () => this.done());
             this.ready = true;
             this.prepare();
         } catch (e) { this.ready = false; }
+        this.initializing = false;
     },
     async prepare() {
         const AdMob = this.plugin();
@@ -363,8 +357,9 @@ const Ads = {
     },
     done() {
         const cb = this.pendingClose;
+        if (!cb) return;
         this.pendingClose = null;
-        if (cb) cb();
+        cb();
         this.prepare(); // 次の広告を先読み
     },
     showInterstitial(onClosed) {
@@ -374,31 +369,9 @@ const Ads = {
             AdMob.showInterstitial().catch(() => this.done()); // 表示できなければ広告なしで続行
             return;
         }
-        this.showWebStub(onClosed);
-    },
-    showWebStub(onClosed) {
-        const overlay = document.getElementById('ad-overlay');
-        const body = document.getElementById('ad-body');
-        const closeBtn = document.getElementById('ad-close');
-        let done = false;
-        const finish = () => {
-            if (done) return; done = true;
-            overlay.style.display = 'none';
-            closeBtn.onclick = null;
-            onClosed();
-        };
-        try {
-            overlay.style.display = 'flex';
-            body.textContent = '（テスト広告）';
-            closeBtn.disabled = true;
-            // 読み込み・表示時間の後に閉じられるようにする（本番のAdMobでは実際の広告に置き換え）
-            setTimeout(() => { closeBtn.disabled = false; }, 3000);
-            closeBtn.onclick = finish;
-            // 安全策：一定時間たっても閉じられなければ自動で閉じる
-            setTimeout(finish, 15000);
-        } catch (e) {
-            finish();
-        }
+        // 広告が使えないときは、仮の画面を出さずそのまま点数へ進む
+        onClosed();
+        this.init();
     }
 };
 
@@ -566,6 +539,14 @@ bindButton('btn-sound', () => {
 });
 bindButton('btn-reset', () => { 
     gameState = 'BOOT'; stopBGM(); board = Array.from({length: ROWS}, () => Array(COLS).fill(0)); 
+});
+
+// 画面を離れたら一時停止し、音を止める
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return;
+    if (gameState === 'PLAYING') gameState = 'PAUSED';
+    stopBGM();
+    if (audioCtx) audioCtx.suspend();
 });
 
 draw();

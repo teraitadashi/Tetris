@@ -4,6 +4,10 @@ name: iOS TestFlight upload
 on:
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   build-and-upload:
     runs-on: macos-latest
@@ -30,6 +34,9 @@ jobs:
         run: |
           npx cap add ios
           npx cap sync ios
+          ICONSET=ios/App/App/Assets.xcassets/AppIcon.appiconset
+          test -f "$ICONSET/AppIcon-512@2x.png"
+          cp assets/icon-1024.png "$ICONSET/AppIcon-512@2x.png"
 
       - name: Set build number and encryption flag
         working-directory: ios/App

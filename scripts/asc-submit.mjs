@@ -28,28 +28,62 @@ const version = (await api('GET', `/v1/apps/${app.id}/appStoreVersions?filter[pl
 if (!version) { console.log('VERSION_NOT_FOUND'); process.exit(1); }
 console.log('VERSION_STATE', version.attributes.appStoreState);
 
-const sub = await api('POST', '/v1/reviewSubmissions', {
-  data: { type: 'reviewSubmissions', attributes: { platform: 'IOS' }, relationships: { app: { data: { type: 'apps', id: app.id } } } },
-}, 'review-submission');
-// 広告識別子（IDFA）を使う：AdMob の広告を表示するため true
+// --- 事前チェック：1つでも不合格なら提出しない ---
+const fails = [];
+const locs = (await api('GET', `/v1/appStoreVersions/${version.id}/appStoreVersionLocalizations`, null, 'check-loc')).json?.data ?? [];
+if (!locs.length || locs.some((l) => l.attributes.marketingUrl !== 'https://teraitadashi.github.io/')) fails.push('marketingUrl');
+const ads = await fetch('https://teraitadashi.github.io/app-ads.txt');
+if (!ads.ok || !(await ads.text()).includes('pub-5413494138817739')) fails.push('app-ads.txt');
+const infos = (await api('GET', `/v1/apps/${app.id}/appInfos`, null, 'check-info')).json?.data ?? [];
+for (const inf of infos) {
+  const age = (await api('GET', `/v1/appInfos/${inf.id}/ageRatingDeclaration`, null, 'check-age')).json?.data;
+  // 任意項目（上書き・子ども向け・URL）は空欄でよい
+  const nulls = Object.entries(age?.attributes ?? { missing: null })
+    .filter(([k, v]) => v === null && !/override|kidsAgeBand|url/i.test(k)).map(([k]) => k);
+  if (nulls.length) fails.push('ageRating:' + nulls.join(','));
+}
+const review = (await api('GET', `/v1/appStoreVersions/${version.id}/appStoreReviewDetail`, null, 'check-review')).json?.data;
+if (!review?.attributes.notes?.includes('Guideline 2.1')) fails.push('reviewNotes');
+const att = review ? (await api('GET', `/v1/appStoreReviewDetails/${review.id}/appStoreReviewAttachments`, null, 'check-attachment')).json?.data ?? [] : [];
+if (!att.some((a) => a.attributes.assetDeliveryState?.state === 'COMPLETE')) fails.push('recording');
+console.log(fails.length ? 'PRECHECK_FAILED ' + fails.join(' / ') : 'PRECHECK_OK');
+if (fails.length) process.exit(1);
+
 await api('PATCH', `/v1/appStoreVersions/${version.id}`, {
   data: { type: 'appStoreVersions', id: version.id, attributes: { usesIdfa: true } },
 }, 'version-idfa');
-if (!sub.ok) process.exit(1);
-const subId = sub.json.data.id;
 
-const item = await api('POST', '/v1/reviewSubmissionItems', {
-  data: {
-    type: 'reviewSubmissionItems',
-    relationships: {
-      reviewSubmission: { data: { type: 'reviewSubmissions', id: subId } },
-      appStoreVersion: { data: { type: 'appStoreVersions', id: version.id } },
+// --- 却下された提出があれば、それを解決済みにして再提出する。なければ新しく作る ---
+const subs = (await api('GET', `/v1/reviewSubmissions?filter[app]=${app.id}&limit=20`, null, 'submissions')).json?.data ?? [];
+if (subs.some((s) => ['WAITING_FOR_REVIEW', 'IN_REVIEW'].includes(s.attributes.state))) { console.log('ALREADY_SUBMITTED'); process.exit(0); }
+let subId = subs.find((s) => s.attributes.state === 'UNRESOLVED_ISSUES')?.id;
+if (subId) {
+  const items = (await api('GET', `/v1/reviewSubmissions/${subId}/items`, null, 'items')).json?.data ?? [];
+  for (const it of items.filter((x) => x.attributes.state === 'REJECTED')) {
+    const r = await api('PATCH', `/v1/reviewSubmissionItems/${it.id}`, {
+      data: { type: 'reviewSubmissionItems', id: it.id, attributes: { resolved: true } },
+    }, 'resolve-item');
+    if (!r.ok) process.exit(1);
+  }
+} else {
+  const sub = await api('POST', '/v1/reviewSubmissions', {
+    data: { type: 'reviewSubmissions', attributes: { platform: 'IOS' }, relationships: { app: { data: { type: 'apps', id: app.id } } } },
+  }, 'review-submission');
+  if (!sub.ok) process.exit(1);
+  subId = sub.json.data.id;
+  const item = await api('POST', '/v1/reviewSubmissionItems', {
+    data: {
+      type: 'reviewSubmissionItems',
+      relationships: {
+        reviewSubmission: { data: { type: 'reviewSubmissions', id: subId } },
+        appStoreVersion: { data: { type: 'appStoreVersions', id: version.id } },
+      },
     },
-  },
-}, 'submission-item');
-if (!item.ok) process.exit(1);
-
+  }, 'submission-item');
+  if (!item.ok) process.exit(1);
+}
 const submitted = await api('PATCH', `/v1/reviewSubmissions/${subId}`, {
   data: { type: 'reviewSubmissions', id: subId, attributes: { submitted: true } },
 }, 'submit');
 console.log(submitted.ok ? 'SUBMITTED' : 'SUBMIT_FAILED');
+if (!submitted.ok) process.exit(1);

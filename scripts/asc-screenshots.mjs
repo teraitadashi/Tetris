@@ -1,11 +1,11 @@
-// App Store Connect: 日本語の 6.7 インチ iPhone 用スクリーンショットを登録する（既存セットは置き換えない）。
+// App Store Connect: 日本語の 6.7 インチ iPhone 用スクリーンショットを登録する（既存の画像は置き換える）。
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
 const BUNDLE_ID = 'jp.teraitadashi.blockkuzushimini';
 const DISPLAY = 'APP_IPHONE_67';
-const FILES = ['scripts/screenshots/1_start.png', 'scripts/screenshots/2_play.png'];
+const FILES = ['scripts/screenshots/1_play.png', 'scripts/screenshots/2_over.png'];
 const apply = process.env.APPLY === 'true';
 
 const b64u = (s) => Buffer.from(s).toString('base64url');
@@ -48,8 +48,8 @@ console.log('SET', set?.id ?? 'NONE');
 
 if (set && apply) {
   const existing = (await api('GET', `/v1/appScreenshotSets/${set.id}/appScreenshots`, null, 'existing')).json?.data ?? [];
-  if (existing.length > 0) console.log('ALREADY_HAS_SCREENSHOTS', existing.length);
-  else for (const f of FILES) {
+  for (const e of existing) await api('DELETE', `/v1/appScreenshots/${e.id}`, null, 'delete-old');
+  for (const f of FILES) {
     const bytes = fs.readFileSync(f);
     const md5 = crypto.createHash('md5').update(bytes).digest('hex');
     const reserve = await api('POST', '/v1/appScreenshots', {

@@ -265,6 +265,7 @@ function resetGame() {
     gameState = 'PLAYING';
     lockCounter = 0;
     startBGM(); 
+    Ads.init(); Ads.prepare(); // 広告が未読み込みなら読み直す
 }
 
 function collide(b, p) {
@@ -351,9 +352,13 @@ const Ads = {
     },
     async prepare() {
         const AdMob = this.plugin();
-        if (!AdMob || !this.ready) return;
-        try { await AdMob.prepareInterstitial({ adId: this.adId(), isTesting: AD_CONFIG.useTestAds }); }
-        catch (e) { /* 読み込み失敗時は次回のゲームオーバーで再試行 */ }
+        if (!AdMob || !this.ready || this.loaded || this.loading) return;
+        this.loading = true;
+        try {
+            await AdMob.prepareInterstitial({ adId: this.adId(), isTesting: AD_CONFIG.useTestAds });
+            this.loaded = true;
+        } catch (e) { /* 次のゲーム開始時とゲームオーバー後に再試行 */ }
+        this.loading = false;
     },
     done() {
         const cb = this.pendingClose;
@@ -366,6 +371,7 @@ const Ads = {
         const AdMob = this.plugin();
         if (AdMob && this.ready) {
             this.pendingClose = onClosed;
+            this.loaded = false;
             AdMob.showInterstitial().catch(() => this.done()); // 表示できなければ広告なしで続行
             return;
         }

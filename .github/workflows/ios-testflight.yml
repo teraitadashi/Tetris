@@ -3,6 +3,13 @@ name: iOS TestFlight upload
 # 手動実行のみ（workflow_dispatch）。Claudeは本人の許可なく起動しない。
 on:
   workflow_dispatch:
+    inputs:
+      test_ads:
+        description: "true のとき、Googleのテスト広告を使う（動作確認用。審査には出さない）"
+        required: false
+        default: "false"
+        type: choice
+        options: ["false", "true"]
 
 concurrency:
   group: ${{ github.workflow }}
@@ -28,7 +35,12 @@ jobs:
         run: npm install
 
       - name: Prepare web assets
-        run: npm run prepare-web
+        run: |
+          if [ "${{ inputs.test_ads }}" = "true" ]; then
+            sed -i '' 's/useTestAds: false/useTestAds: true/' index.html
+            grep -q 'useTestAds: true' index.html
+          fi
+          npm run prepare-web
 
       - name: Generate iOS project
         run: |

@@ -1,12 +1,12 @@
 Thank you for the review. Requested information (Guideline 2.1):
 
-1. Screen recording: attached in App Review Information. It was captured on a physical iPhone, starts with launching the app, and shows start, play, pause, sound, game over, ad, and score. There is no account, login, user-generated content, or paid content.
+1. Screen recording: attached in App Review Information. It was captured on a physical iPhone, starts with launching the app, and shows start, play, pause, sound, game over, and score (and the full-screen ad, if one is served). There is no account, login, user-generated content, or paid content.
 
 2. Purpose and audience: A simple falling-block puzzle game styled like a small handheld LCD key-chain toy. It is for general audiences who want a short, casual game without any sign-up. Players move and rotate falling blocks to fill rows; clearing several rows at once scores more, and the speed increases with the score.
 
 3. How to use: No login, credentials, or sample files are needed. Launch the app and tap the large START button. LEFT / RIGHT move, the down button drops faster, and the large button (ROTATE) rotates. ON/PAUSE pauses and resumes, SOUND toggles audio, RESET returns to the start screen. When the blocks reach the top the game ends, a full-screen ad may appear, and then the score is shown. Tap the large button to play again.
 
-4. External services: Google AdMob (interstitial ads after game over; the App Tracking Transparency prompt is shown first) and Google Fonts (display font). The game itself runs on the device and works offline. No authentication, payment, data provider, or AI service is used.
+4. External services: Google AdMob (interstitial ads after game over; the App Tracking Transparency prompt is shown first) and Google Fonts (display font). The game itself runs on the device and works offline. Ad serving is limited until the app is published and linked in AdMob, so an ad may not appear during review; the game then goes straight to the score. No authentication, payment, data provider, or AI service is used.
 
 5. Regions: The app is offered in Japan only. Features and content are the same everywhere.
 

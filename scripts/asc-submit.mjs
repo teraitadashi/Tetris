@@ -46,6 +46,10 @@ const review = (await api('GET', `/v1/appStoreVersions/${version.id}/appStoreRev
 if (!review?.attributes.notes?.includes('Guideline 2.1')) fails.push('reviewNotes');
 const att = review ? (await api('GET', `/v1/appStoreReviewDetails/${review.id}/appStoreReviewAttachments`, null, 'check-attachment')).json?.data ?? [] : [];
 if (!att.some((a) => a.attributes.assetDeliveryState?.state === 'COMPLETE')) fails.push('recording');
+// アプリ内課金「広告を消す」が提出できる状態か
+const iap = (await api('GET', `/v1/apps/${app.id}/inAppPurchasesV2?filter[productId]=${BUNDLE_ID}.removeads`, null, 'check-iap')).json?.data?.[0];
+console.log('IAP_STATE', iap?.attributes.state ?? 'NONE');
+if (!['READY_TO_SUBMIT', 'APPROVED'].includes(iap?.attributes.state)) fails.push('iap');
 console.log(fails.length ? 'PRECHECK_FAILED ' + fails.join(' / ') : 'PRECHECK_OK');
 if (fails.length) process.exit(1);
 
@@ -82,6 +86,23 @@ if (subId) {
   }, 'submission-item');
   if (!item.ok) process.exit(1);
 }
+// 初回のアプリ内課金は、アプリと同じ提出に入れる
+if (iap.attributes.state === 'READY_TO_SUBMIT') {
+  const iapVer = (await api('GET', `/v2/inAppPurchases/${iap.id}/versions`, null, 'iap-version')).json?.data?.[0];
+  if (!iapVer) { console.log('IAP_VERSION_NOT_FOUND'); process.exit(1); }
+  const r = await api('POST', '/v1/reviewSubmissionItems', {
+    data: {
+      type: 'reviewSubmissionItems',
+      relationships: {
+        reviewSubmission: { data: { type: 'reviewSubmissions', id: subId } },
+        inAppPurchaseVersion: { data: { type: iapVer.type, id: iapVer.id } },
+      },
+    },
+  }, 'iap-item');
+  if (!r.ok) process.exit(1);
+}
+const inside = (await api('GET', `/v1/reviewSubmissions/${subId}/items`, null, 'items-final')).json?.data ?? [];
+console.log('ITEMS', inside.length);
 const submitted = await api('PATCH', `/v1/reviewSubmissions/${subId}`, {
   data: { type: 'reviewSubmissions', id: subId, attributes: { submitted: true } },
 }, 'submit');

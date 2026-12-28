@@ -62,6 +62,17 @@
     
     #btn-reset { left: 125px; top: 605px; } .lbl-reset { left: 125px; top: 585px; font-size: 8px;}
 
+    /* 広告を消す（アプリ内課金） */
+    #btn-noads { position: absolute; left: 235px; top: 602px; transform: translate(-50%, -50%); width: 116px; height: 46px; display: none; align-items: center; justify-content: center; background: none; border: 0; padding: 0; z-index: 10; }
+    #btn-noads span { font-size: 11px; font-weight: bold; color: #fff; border: 1px solid rgba(255,255,255,0.7); border-radius: 13px; padding: 5px 12px; background: rgba(0,0,0,0.18); white-space: nowrap; }
+    #shop { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,0.6); padding: 20px; touch-action: manipulation; }
+    #shop .card { width: 100%; max-width: 320px; background: #fff; color: #1a1a1a; border-radius: 18px; padding: 22px 20px 12px; text-align: center; }
+    #shop h2 { margin: 0 0 8px; font-size: 20px; }
+    #shop p { margin: 0 0 14px; font-size: 14px; line-height: 1.6; }
+    #shop button { display: block; width: 100%; min-height: 48px; margin: 0 0 8px; border: 0; border-radius: 12px; font-size: 16px; font-weight: bold; background: none; color: #1464dc; }
+    #shop #shop-buy { background: #1464dc; color: #fff; }
+    #shop button:disabled { opacity: 0.5; }
+    #shop #shop-msg { min-height: 22px; margin: 0 0 4px; font-size: 13px; color: #b00020; }
 </style>
 </head>
 <body>
@@ -98,6 +109,20 @@
         
         <!-- 配置を上げたアクションボタン -->
         <div class="hitbox big" id="btn-action"><div class="btn-visual"></div></div>
+
+        <button id="btn-noads" type="button"><span>広告を消す</span></button>
+    </div>
+</div>
+
+<!-- 広告を消す（アプリ内課金） -->
+<div id="shop" role="dialog" aria-modal="true" aria-labelledby="shop-title">
+    <div class="card">
+        <h2 id="shop-title">広告を消す</h2>
+        <p>遊んだあとの広告が出なくなります。<br>一度の購入で、ずっと使えます。</p>
+        <p id="shop-msg" role="status"></p>
+        <button id="shop-buy" type="button" disabled>読み込み中…</button>
+        <button id="shop-restore" type="button">購入を復元</button>
+        <button id="shop-close" type="button">閉じる</button>
     </div>
 </div>
 
@@ -144,7 +169,7 @@ function initAudio() {
     } catch(e) {}
 }
 document.addEventListener('pointerdown', initAudio, { once: true });
-window.addEventListener('load', () => { if (typeof Ads !== 'undefined') Ads.init(); });
+window.addEventListener('load', () => { Shop.init(); });
 
 function playBGM() {
     if (!soundEnabled || !audioCtx || !isPlayingBGM) return;
@@ -337,7 +362,7 @@ const Ads = {
     adId() { return AD_CONFIG.useTestAds ? AD_CONFIG.testInterstitialId : AD_CONFIG.interstitialId; },
     async init() {
         const AdMob = this.plugin();
-        if (!AdMob || this.ready || this.initializing) return;
+        if (Shop.adsRemoved || !AdMob || this.ready || this.initializing) return;
         this.initializing = true;
         try {
             await AdMob.initialize({ initializeForTesting: AD_CONFIG.useTestAds });
@@ -352,7 +377,7 @@ const Ads = {
     },
     async prepare() {
         const AdMob = this.plugin();
-        if (!AdMob || !this.ready || this.loaded || this.loading) return;
+        if (Shop.adsRemoved || !AdMob || !this.ready || this.loaded || this.loading) return;
         this.loading = true;
         try {
             await AdMob.prepareInterstitial({ adId: this.adId(), isTesting: AD_CONFIG.useTestAds });
@@ -368,6 +393,7 @@ const Ads = {
         this.prepare(); // 次の広告を先読み
     },
     showInterstitial(onClosed) {
+        if (Shop.adsRemoved) { onClosed(); return; }
         const AdMob = this.plugin();
         if (AdMob && this.ready) {
             this.pendingClose = onClosed;
@@ -380,6 +406,107 @@ const Ads = {
         this.init();
     }
 };
+
+// ==========================================
+// 広告を消す（アプリ内課金・買い切り）
+// 購入の有無は、起動のたびにAppleの購入記録で確かめる。端末の保存値は、確認できないとき（圏外など）だけ使う
+// ==========================================
+const Shop = {
+    PRODUCT_ID: 'jp.teraitadashi.blockkuzushimini.removeads',
+    KEY: 'adsRemoved',
+    adsRemoved: false,
+    busy: false,
+    plugin() {
+        try { return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.NativePurchases) || null; }
+        catch (e) { return null; }
+    },
+    el(id) { return document.getElementById(id); },
+    async init() {
+        try { this.adsRemoved = localStorage.getItem(this.KEY) === '1'; } catch (e) {}
+        const store = this.plugin();
+        if (store) {
+            try { store.addListener('transactionUpdated', () => this.refresh()); } catch (e) {}
+            // 購入済みの人に広告の準備をしないよう、先に確認する（長くても3秒で進む）
+            await Promise.race([this.refresh(), new Promise(r => setTimeout(r, 3000))]);
+        }
+        this.render();
+        Ads.init();
+    },
+    // Appleの購入記録を読む。読めたら true
+    async refresh() {
+        try {
+            const res = await this.plugin().getPurchases({ onlyCurrentEntitlements: true });
+            const owned = (res.purchases || []).some(p => p.productIdentifier === this.PRODUCT_ID && !p.revocationDate);
+            this.set(owned);
+            return true;
+        } catch (e) { return false; }
+    },
+    set(owned) {
+        this.adsRemoved = owned;
+        try { owned ? localStorage.setItem(this.KEY, '1') : localStorage.removeItem(this.KEY); } catch (e) {}
+        this.render();
+    },
+    render() { this.el('btn-noads').style.display = this.plugin() && !this.adsRemoved ? 'flex' : 'none'; },
+    msg(t) { this.el('shop-msg').textContent = t; },
+    async open() {
+        if (gameState === 'AD') return;
+        if (gameState === 'PLAYING') { gameState = 'PAUSED'; stopBGM(); }
+        this.msg('');
+        this.el('shop').style.display = 'flex';
+        const buy = this.el('shop-buy');
+        buy.disabled = true; buy.textContent = '読み込み中…';
+        try {
+            const res = await this.plugin().getProducts({ productIdentifiers: [this.PRODUCT_ID], productType: 'inapp' });
+            const item = (res.products || []).find(p => p.identifier === this.PRODUCT_ID);
+            if (!item) throw new Error('not found');
+            buy.textContent = item.priceString + ' で広告を消す';
+            buy.disabled = this.busy;
+        } catch (e) {
+            buy.textContent = '今は購入できません';
+            this.msg('商品情報を読み込めませんでした。通信を確認して、開き直してください。');
+        }
+    },
+    close() { if (!this.busy) this.el('shop').style.display = 'none'; },
+    lock(on) { this.busy = on; for (const id of ['shop-buy', 'shop-restore', 'shop-close']) this.el(id).disabled = on; },
+    done(text) {
+        this.set(true);
+        this.lock(false);
+        this.close();
+        alert(text);
+    },
+    async buy() {
+        if (this.busy) return;
+        this.lock(true); this.msg('');
+        try {
+            const t = await this.plugin().purchaseProduct({ productIdentifier: this.PRODUCT_ID, productType: 'inapp', quantity: 1 });
+            if (t.productIdentifier !== this.PRODUCT_ID) throw new Error('unexpected product');
+            this.done('ありがとうございます。広告を消しました。');
+        } catch (e) {
+            const m = String((e && e.message) || e);
+            this.lock(false);
+            if (/cancel/i.test(m)) this.msg('');
+            else if (/pending/i.test(m)) this.msg('購入の承認待ちです。承認されると広告が消えます。');
+            else this.msg('購入できませんでした。時間をおいて、もう一度お試しください。');
+        }
+    },
+    async restore() {
+        if (this.busy) return;
+        const buyable = !this.el('shop-buy').disabled;
+        this.lock(true); this.msg('');
+        try {
+            await this.plugin().restorePurchases();
+            if (!await this.refresh()) throw new Error('refresh failed');
+            if (this.adsRemoved) { this.done('購入を復元しました。広告を消しました。'); return; }
+            this.msg('復元できる購入が見つかりませんでした。');
+        } catch (e) { this.msg('復元できませんでした。時間をおいて、もう一度お試しください。'); }
+        this.lock(false);
+        this.el('shop-buy').disabled = !buyable;
+    }
+};
+document.getElementById('btn-noads').addEventListener('click', () => Shop.open());
+document.getElementById('shop-buy').addEventListener('click', () => Shop.buy());
+document.getElementById('shop-restore').addEventListener('click', () => Shop.restore());
+document.getElementById('shop-close').addEventListener('click', () => Shop.close());
 
 function move(dir) {
     if(gameState !== 'PLAYING') return;
@@ -468,6 +595,7 @@ function draw() {
     for(let r=0; r<ROWS; r++) for(let c=0; c<COLS; c++) drawBlock(c, r, false, OFFSET_X, OFFSET_Y, BLOCK_W, BLOCK_H);
 
     if (gameState === 'BOOT') {
+        ctx.fillStyle = '#1a1a1a';
         ctx.font = '24px "VT323", monospace'; ctx.textAlign = 'center';
         ctx.fillText('PRESS START', canvas.width/2, 220);
     } else if (gameState === 'AD') {

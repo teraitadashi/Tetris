@@ -49,6 +49,7 @@ jobs:
           ICONSET=ios/App/App/Assets.xcassets/AppIcon.appiconset
           test -f "$ICONSET/AppIcon-512@2x.png"
           cp assets/icon-1024.png "$ICONSET/AppIcon-512@2x.png"
+          for f in ios/App/App/Assets.xcassets/Splash.imageset/*.png; do cp assets/splash.png "$f"; done
 
       - name: Set build number and encryption flag
         working-directory: ios/App

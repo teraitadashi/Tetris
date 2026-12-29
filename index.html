@@ -366,7 +366,13 @@ const Ads = {
         this.initializing = true;
         try {
             await AdMob.initialize({ initializeForTesting: AD_CONFIG.useTestAds });
-            await AdMob.requestTrackingAuthorization();
+            // 起動直後は許可画面が出ないことがあるため、未回答のままなら少し待って出し直す
+            for (let i = 0; i < 4; i++) {
+                await AdMob.requestTrackingAuthorization();
+                const st = await AdMob.trackingAuthorizationStatus();
+                if (!st || st.status !== 'notDetermined') break;
+                await new Promise(r => setTimeout(r, 1500));
+            }
             // 閉じられたら、待っているゲームオーバー処理を進める
             AdMob.addListener('interstitialAdDismissed', () => this.done());
             AdMob.addListener('interstitialAdFailedToShow', () => this.done());
@@ -653,6 +659,11 @@ function bindButton(id, action, isRepeatable = false) {
     el.addEventListener('pointercancel', handleEnd, { passive: false });
     el.addEventListener('pointerout', handleEnd, { passive: false });
 }
+
+// 長押しで文字選択の虫めがねが出て、ボタンに重なるのを防ぐ
+document.getElementById('console').addEventListener('touchstart', (e) => {
+    if (!e.target.closest('#btn-noads') && e.cancelable) e.preventDefault();
+}, { passive: false });
 
 bindButton('btn-left', () => move(-1), true);
 bindButton('btn-right', () => move(1), true);

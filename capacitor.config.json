@@ -2,6 +2,7 @@
   "appId": "jp.teraitadashi.blockkuzushimini",
   "appName": "ブロック崩しミニ",
   "webDir": "www",
+  "backgroundColor": "#1a1a1a",
   "ios": {
     "contentInset": "never",
     "scrollEnabled": false

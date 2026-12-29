@@ -1,6 +1,6 @@
 Thank you for the review. Requested information (Guideline 2.1):
 
-1. Screen recording: attached in App Review Information. It was captured on a physical iPhone, starts with launching the app, and shows start, play, pause, sound, game over, and score (and the full-screen ad, if one is served). It also shows the one paid feature: tapping "広告を消す" (Remove Ads), the purchase, and the ad no longer appearing. There is no account, login, or user-generated content.
+1. Screen recording: attached in App Review Information. Both parts were captured on a physical iPhone and start with launching the app. Part 1 shows start, pause, sound, game over, the full-screen ad, the score, the "広告を消す" (Remove Ads) purchase, and the next game over with no ad. Part 2 shows normal play: moving, rotating, dropping, clearing two rows, and scoring (the Remove Ads button is hidden because it was already purchased). The recording uses Google's test ads; the submitted build uses live ads. There is no account, login, or user-generated content.
 
 2. Purpose and audience: A simple falling-block puzzle game styled like a small handheld LCD key-chain toy. It is for general audiences who want a short, casual game without any sign-up. Players move and rotate falling blocks to fill rows; clearing several rows at once scores more, and the speed increases with the score.
 

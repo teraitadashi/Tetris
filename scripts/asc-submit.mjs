@@ -1,5 +1,6 @@
 // App Store Connect: 1.0 を審査に提出する。環境変数 CONFIRM が「提出する」のときだけ動く。
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 
 const BUNDLE_ID = 'jp.teraitadashi.blockkuzushimini';
 const b64u = (s) => Buffer.from(s).toString('base64url');
@@ -37,13 +38,19 @@ if (!ads.ok || !(await ads.text()).includes('pub-5413494138817739')) fails.push(
 const infos = (await api('GET', `/v1/apps/${app.id}/appInfos`, null, 'check-info')).json?.data ?? [];
 for (const inf of infos) {
   const age = (await api('GET', `/v1/appInfos/${inf.id}/ageRatingDeclaration`, null, 'check-age')).json?.data;
-  // 任意項目（上書き・子ども向け・URL）は空欄でよい
+  // 空欄でよい項目：上書き・子ども向け・URL、SNS機能があるアプリだけの質問、韓国の分類番号（日本のみ配信）
   const nulls = Object.entries(age?.attributes ?? { missing: null })
-    .filter(([k, v]) => v === null && !/override|kidsAgeBand|url/i.test(k)).map(([k]) => k);
+    .filter(([k, v]) => v === null && !/override|kidsAgeBand|url|socialMediaAgeRestricted|gracRatingClassificationNumber/i.test(k)).map(([k]) => k);
   if (nulls.length) fails.push('ageRating:' + nulls.join(','));
 }
 const review = (await api('GET', `/v1/appStoreVersions/${version.id}/appStoreReviewDetail`, null, 'check-review')).json?.data;
-if (!review?.attributes.notes?.includes('Guideline 2.1')) fails.push('reviewNotes');
+const norm = (t) => (t ?? '').replace(/\s+/g, ' ').trim();
+if (norm(review?.attributes.notes) !== norm(fs.readFileSync(new URL('./review-notes.txt', import.meta.url), 'utf8'))) fails.push('reviewNotes');
+// 割り当てたビルドが、アップロード済みの最新ビルドか
+const attached = (await api('GET', `/v1/appStoreVersions/${version.id}/build`, null, 'check-build')).json?.data;
+const newest = (await api('GET', `/v1/builds?filter[app]=${app.id}&sort=-uploadedDate&limit=1`, null, 'check-newest')).json?.data?.[0];
+console.log('BUILD', attached?.attributes.version, 'NEWEST', newest?.attributes.version, newest?.attributes.processingState);
+if (!attached || attached.id !== newest?.id || newest.attributes.processingState !== 'VALID') fails.push('build');
 const att = review ? (await api('GET', `/v1/appStoreReviewDetails/${review.id}/appStoreReviewAttachments`, null, 'check-attachment')).json?.data ?? [] : [];
 if (!att.some((a) => a.attributes.assetDeliveryState?.state === 'COMPLETE')) fails.push('recording');
 // アプリ内課金「広告を消す」が提出できる状態か

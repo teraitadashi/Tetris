@@ -67,49 +67,60 @@ await api('PATCH', `/v1/appStoreVersions/${version.id}`, {
 // --- 却下された提出があれば、それを解決済みにして再提出する。なければ新しく作る ---
 const subs = (await api('GET', `/v1/reviewSubmissions?filter[app]=${app.id}&limit=20`, null, 'submissions')).json?.data ?? [];
 if (subs.some((s) => ['WAITING_FOR_REVIEW', 'IN_REVIEW'].includes(s.attributes.state))) { console.log('ALREADY_SUBMITTED'); process.exit(0); }
+const addIap = iap.attributes.state === 'READY_TO_SUBMIT';
+const itemsOf = async (id) => (await api('GET', `/v1/reviewSubmissions/${id}/items`, null, 'items')).json?.data ?? [];
 let subId = subs.find((s) => s.attributes.state === 'UNRESOLVED_ISSUES')?.id;
+if (subId && addIap) {
+  // 却下された提出には課金の商品を足せない（409）。取り下げて、アプリと課金をそろえた提出を作り直す
+  const c = await api('PATCH', `/v1/reviewSubmissions/${subId}`, {
+    data: { type: 'reviewSubmissions', id: subId, attributes: { canceled: true } },
+  }, 'cancel-old');
+  if (!c.ok) process.exit(1);
+  for (let i = 0; i < 10; i++) {
+    const st = (await api('GET', `/v1/reviewSubmissions/${subId}`, null, 'cancel-wait')).json?.data?.attributes.state;
+    console.log('OLD_STATE', st);
+    if (st !== 'CANCELING' && st !== 'UNRESOLVED_ISSUES') break;
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+  subId = null;
+}
+let want = 1;
 if (subId) {
-  const items = (await api('GET', `/v1/reviewSubmissions/${subId}/items`, null, 'items')).json?.data ?? [];
-  for (const it of items.filter((x) => x.attributes.state === 'REJECTED')) {
+  for (const it of (await itemsOf(subId)).filter((x) => x.attributes.state === 'REJECTED')) {
     const r = await api('PATCH', `/v1/reviewSubmissionItems/${it.id}`, {
       data: { type: 'reviewSubmissionItems', id: it.id, attributes: { resolved: true } },
     }, 'resolve-item');
     if (!r.ok) process.exit(1);
   }
 } else {
-  const sub = await api('POST', '/v1/reviewSubmissions', {
-    data: { type: 'reviewSubmissions', attributes: { platform: 'IOS' }, relationships: { app: { data: { type: 'apps', id: app.id } } } },
-  }, 'review-submission');
-  if (!sub.ok) process.exit(1);
-  subId = sub.json.data.id;
-  const item = await api('POST', '/v1/reviewSubmissionItems', {
-    data: {
-      type: 'reviewSubmissionItems',
-      relationships: {
-        reviewSubmission: { data: { type: 'reviewSubmissions', id: subId } },
-        appStoreVersion: { data: { type: 'appStoreVersions', id: version.id } },
-      },
-    },
-  }, 'submission-item');
-  if (!item.ok) process.exit(1);
+  // 空の下書きがあれば使い、なければ新しく作る
+  for (const d of subs.filter((s) => s.attributes.state === 'READY_FOR_REVIEW')) {
+    if (!(await itemsOf(d.id)).length) { subId = d.id; break; }
+  }
+  if (!subId) {
+    const sub = await api('POST', '/v1/reviewSubmissions', {
+      data: { type: 'reviewSubmissions', attributes: { platform: 'IOS' }, relationships: { app: { data: { type: 'apps', id: app.id } } } },
+    }, 'review-submission');
+    if (!sub.ok) process.exit(1);
+    subId = sub.json.data.id;
+  }
+  const add = [['appStoreVersion', { type: 'appStoreVersions', id: version.id }]];
+  if (addIap) {
+    const iapVer = (await api('GET', `/v2/inAppPurchases/${iap.id}/versions`, null, 'iap-version')).json?.data?.[0];
+    if (!iapVer) { console.log('IAP_VERSION_NOT_FOUND'); process.exit(1); }
+    add.push(['inAppPurchaseVersion', { type: iapVer.type, id: iapVer.id }]);
+  }
+  want = add.length;
+  for (const [name, data] of add) {
+    const r = await api('POST', '/v1/reviewSubmissionItems', {
+      data: { type: 'reviewSubmissionItems', relationships: { reviewSubmission: { data: { type: 'reviewSubmissions', id: subId } }, [name]: { data } } },
+    }, 'add-' + name);
+    if (!r.ok) process.exit(1);
+  }
 }
-// 初回のアプリ内課金は、アプリと同じ提出に入れる
-if (iap.attributes.state === 'READY_TO_SUBMIT') {
-  const iapVer = (await api('GET', `/v2/inAppPurchases/${iap.id}/versions`, null, 'iap-version')).json?.data?.[0];
-  if (!iapVer) { console.log('IAP_VERSION_NOT_FOUND'); process.exit(1); }
-  const r = await api('POST', '/v1/reviewSubmissionItems', {
-    data: {
-      type: 'reviewSubmissionItems',
-      relationships: {
-        reviewSubmission: { data: { type: 'reviewSubmissions', id: subId } },
-        inAppPurchaseVersion: { data: { type: iapVer.type, id: iapVer.id } },
-      },
-    },
-  }, 'iap-item');
-  if (!r.ok) process.exit(1);
-}
-const inside = (await api('GET', `/v1/reviewSubmissions/${subId}/items`, null, 'items-final')).json?.data ?? [];
-console.log('ITEMS', inside.length);
+const inside = await itemsOf(subId);
+console.log('ITEMS', inside.length, 'WANT', want);
+if (inside.length < want) process.exit(1);
 const submitted = await api('PATCH', `/v1/reviewSubmissions/${subId}`, {
   data: { type: 'reviewSubmissions', id: subId, attributes: { submitted: true } },
 }, 'submit');
